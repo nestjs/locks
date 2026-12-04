@@ -1,7 +1,14 @@
 // Module and options
 export { LocksModule } from './locks.module.js';
 export { LOCKS_MODULE_OPTIONS } from './locks.module-definition.js';
-export type { Duration, LocksModuleAsyncOptions, LocksModuleOptions, LocksOptionsFactory } from './interfaces/index.js';
+export type {
+  Duration,
+  LocksModuleAsyncOptions,
+  LocksModuleExtras,
+  LocksModuleForRootOptions,
+  LocksModuleOptions,
+  LocksOptionsFactory,
+} from './interfaces/index.js';
 
 // Locks in your code: acquire(), withLock(), the lock they hand you, and the lock a job runs under
 export { Locks } from './locks.service.js';

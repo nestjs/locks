@@ -59,7 +59,11 @@ export class Lock {
   private renewing = false;
   private releasing?: Promise<boolean>;
 
-  /** @internal Locks are acquired through `Locks`, never constructed. */
+  /**
+   * Locks are acquired through `Locks`, never constructed. Kept in the
+   * built declarations: without it, the class would look constructible
+   * with no arguments.
+   */
   constructor(private readonly internals: LockInternals) {
     this.key = internals.key;
     this.owner = internals.owner;
