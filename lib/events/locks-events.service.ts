@@ -29,12 +29,12 @@ export class LocksEvents implements OnApplicationShutdown {
    */
   readonly jobSkips$: Observable<LocksJobSkippedEvent> = this.skips.asObservable();
 
-  /** Called by the package. */
+  /** @internal Called by the package. */
   emit(event: LocksEvent): void {
     this.publish(channels[event.type], this.subject, event);
   }
 
-  /** Called by the package. */
+  /** @internal Called by the package. */
   emitJobSkipped(event: LocksJobSkippedEvent): void {
     this.publish(jobSkippedChannel, this.skips, event);
   }
