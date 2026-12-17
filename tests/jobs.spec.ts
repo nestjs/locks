@@ -7,7 +7,7 @@ import { config } from 'rxjs';
 import { LocksEvents } from '../lib/events/locks-events.service.js';
 import { InMemoryLockStore } from '../lib/stores/in-memory-lock.store.js';
 import { ManualLockClock } from '../lib/testing/manual-lock-clock.js';
-import { CapturingLogger, collectSkips, deferred, skippedEvent, startInstance, until } from './helpers.js';
+import { CapturingLogger, collectSkips, deferred, skippedEvent, startInstance, Traced, until } from './helpers.js';
 
 describe('job decorators', () => {
   it('check their options when the class is defined', () => {
@@ -46,6 +46,21 @@ describe('job decorators', () => {
       }
       return Twice;
     }).toThrow('@WithoutOverlapping() is applied twice to Twice.run');
+  });
+
+  it('refuse a decorator between them that replaces the method', () => {
+    expect(() => {
+      class Jobs {
+        @OnOneInstance()
+        @Traced()
+        @WithoutOverlapping()
+        run() {}
+      }
+      return Jobs;
+    }).toThrow(
+      '@OnOneInstance() on Jobs.run: a decorator between it and @WithoutOverlapping() replaced the method (as ' +
+        'instrumentations of @Cron() do); put them next to each other',
+    );
   });
 
   it('accept the same key set on both', () => {
