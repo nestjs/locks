@@ -13,7 +13,7 @@ import { LocksModule } from '../lib/locks.module.js';
 import { OnOneInstance } from '../lib/decorators/on-one-instance.decorator.js';
 import { WithoutOverlapping } from '../lib/decorators/without-overlapping.decorator.js';
 import { InMemoryLockStore } from '../lib/stores/in-memory-lock.store.js';
-import { CapturingLogger, deferred, skippedEvent, startInstance, until } from './helpers.js';
+import { CapturingLogger, deferred, skippedEvent, startInstance, Traced, until } from './helpers.js';
 
 /** Every run of every job, across the instances of a test. */
 let runs: { job: string; instance: string; fencingToken?: number; signal?: AbortSignal }[] = [];
@@ -105,6 +105,46 @@ describe('@OnOneInstance() and @WithoutOverlapping()', () => {
     await until(() => runs.length === 2);
     expect(runs.map((r) => r.job).sort()).toEqual(['nightly', 'reconcile']);
     expect(runs.every((r) => typeof r.fencingToken === 'number')).toBe(true);
+  });
+
+  it('runs the jobs under a decorator above them that replaces the method, as instrumentations of @Cron() do', async () => {
+    abstract class CleanupJobs {
+      @Cron('0 3 * * *', { name: 'cleanup' })
+      @Traced()
+      @OnOneInstance()
+      async cleanUp() {
+        runs.push({ job: 'cleanUp', instance: 'a' });
+      }
+    }
+    // Inherits cleanUp(): its definition is found on the class that declares it.
+    @Injectable()
+    class TracedJobs extends CleanupJobs {
+      @Cron('0 4 * * *', { name: 'sync' })
+      @Traced()
+      @WithoutOverlapping()
+      async sync() {
+        runs.push({ job: 'sync', instance: 'a' });
+        await gate;
+      }
+    }
+    const app = await startInstance({ store, locks: { clock }, providers: [TracedJobs], schedule: true, logger });
+    apps.push(app);
+    const registry = app.get(SchedulerRegistry);
+    const hold = deferred();
+    gate = hold.promise;
+
+    await registry.getCronJob('cleanup').fireOnTick();
+    await registry.getCronJob('sync').fireOnTick();
+    await until(() => runs.length === 2 || logger.matching('ERROR').length > 0);
+    expect(logger.matching('ERROR')).toEqual([]);
+    expect(runs.map((r) => r.job).sort()).toEqual(['cleanUp', 'sync']);
+    expect(store.peek('TracedJobs.cleanUp:owner')).toBeDefined(); // the lease
+    expect(store.peek('TracedJobs.sync')).toBeDefined(); // the run lock, held by the run in progress
+    await registry.getCronJob('sync').fireOnTick();
+    await until(() => logger.matching('DEBUG Skipped TracedJobs.sync: a run is still in progress').length === 1);
+    hold.resolve();
+    await until(() => store.peek('TracedJobs.sync') === undefined);
+    expect(runs).toHaveLength(2);
   });
 
   it('runs a tick on one of three instances, and the same one keeps running it', async () => {

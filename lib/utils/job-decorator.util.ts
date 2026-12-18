@@ -1,6 +1,6 @@
 import { JOB_DEFINITION } from '../locks.constants.js';
 import type { OnOneInstanceOptions, WithoutOverlappingOptions } from '../interfaces/job-options.interface.js';
-import { decoratorsOf, describeJob, jobClassName, jobRunners, type JobDefinition } from './job-registry.util.js';
+import { decoratorsOf, describeJob, jobClassName, jobDefinitions, jobRunners, type JobDefinition } from './job-registry.util.js';
 import { ttlMs } from './ttl.util.js';
 
 type Kind = 'oneInstance' | 'withoutOverlapping';
@@ -32,6 +32,16 @@ export function decorateJob(kind: Kind, decorator: string, options: OnOneInstanc
       throw new TypeError(`${decorator} on ${where}: use it on a method`);
     }
 
+    // The other decorator is below, behind a wrapper that hides its definition: LocksModule would
+    // find only this one, and every call reaching the other would fail.
+    const recorded = jobDefinitions.get(target)?.get(propertyKey);
+    if (recorded && (method as Wrapped)[JOB_DEFINITION] !== recorded) {
+      throw new TypeError(
+        `${decorator} on ${where}: a decorator between it and ${decoratorsOf(recorded)} replaced the method (as ` +
+          'instrumentations of @Cron() do); put them next to each other',
+      );
+    }
+
     const wrapper = (method as Wrapped)[JOB_DEFINITION] ? (method as Wrapped) : wrap(method as (...args: unknown[]) => unknown, target, propertyKey);
     const definition = wrapper[JOB_DEFINITION]!;
     if (definition[kind]) {
@@ -50,6 +60,11 @@ export function decorateJob(kind: Kind, decorator: string, options: OnOneInstanc
 
     definition[kind] = { ttl };
     descriptor.value = wrapper as typeof descriptor.value;
+    let definitions = jobDefinitions.get(target);
+    if (!definitions) {
+      jobDefinitions.set(target, (definitions = new Map()));
+    }
+    definitions.set(propertyKey, definition);
 
     return descriptor;
   };

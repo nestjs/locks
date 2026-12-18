@@ -61,6 +61,21 @@ export async function startInstance(options: InstanceOptions = {}): Promise<Test
   return moduleRef;
 }
 
+/**
+ * Replaces the method with a wrapper that carries over only its name, as instrumentations of
+ * `@Cron()` do (`@sentry/nestjs`): what the decorators below left on the method is out of sight.
+ */
+export function Traced(): MethodDecorator {
+  return (_target, _propertyKey, descriptor) => {
+    const method = descriptor.value as unknown as (...args: unknown[]) => unknown;
+    const traced = function (this: unknown, ...args: unknown[]) {
+      return method.apply(this, args);
+    };
+    Object.defineProperty(traced, 'name', { value: method.name, configurable: true });
+    descriptor.value = traced as typeof descriptor.value;
+  };
+}
+
 /** The event for a skipped call to `job`. */
 export function skippedEvent(job: string, key: string, reason: LocksJobSkipReason): LocksJobSkippedEvent {
   return { type: 'job-skipped', job, key, reason };

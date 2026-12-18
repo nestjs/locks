@@ -2,12 +2,12 @@ import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@ne
 import { DiscoveryService, MetadataScanner } from '@nestjs/core';
 import { LockKeys } from './lock-keys.service.js';
 import type { Lock } from '../lock/lock.js';
-import { JOB_DEFINITION, LINGER, LOCKS_INTERNALS } from '../locks.constants.js';
+import { LINGER, LOCKS_INTERNALS } from '../locks.constants.js';
 import { runInLockScope } from '../context/locks.context.js';
 import type { LocksJobSkipReason } from '../events/locks-events.interface.js';
 import { LocksEvents } from '../events/locks-events.service.js';
 import { Locks, type LocksInternals } from '../locks.service.js';
-import { decoratorsOf, describeJob, jobRunners, type JobDefinition, type JobRunner } from '../utils/job-registry.util.js';
+import { decoratorsOf, describeJob, findJobDefinition, jobRunners, type JobDefinition, type JobRunner } from '../utils/job-registry.util.js';
 
 /**
  * On shutdown, a job that started less than this long ago keeps its lease for the rest of
@@ -107,7 +107,7 @@ export class ScheduledJobs implements OnModuleInit, OnModuleDestroy {
         continue;
       }
       for (const name of this.scanner.getAllMethodNames(Object.getPrototypeOf(instance))) {
-        const definition = (instance as Record<string, { [JOB_DEFINITION]?: JobDefinition } | undefined>)[name]?.[JOB_DEFINITION];
+        const definition = findJobDefinition(instance, name);
         if (!definition) {
           continue;
         }
